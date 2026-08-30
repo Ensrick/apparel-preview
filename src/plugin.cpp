@@ -12,7 +12,7 @@
 
 namespace {
     constexpr auto kLogName = "ApparelPreview.log";
-    constexpr auto kVersion = "0.4.3";
+    constexpr auto kVersion = "1.1.2-ensrick.1";
 
     void SetupLog() {
         auto path = SKSE::log::log_directory();
@@ -111,8 +111,8 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse) {
     // exactly one binary, and "verified on one build" became "refuse every
     // other build".
     //
-    // Every id used here resolves on every AE Address Library from 1.6.317 to
-    // 1.6.1179 (Tools/re/allmods_callsites.py). What does NOT survive a
+    // Every id used here resolves on every audited AE Address Library from
+    // 1.6.317 through 1.7.104. What does NOT survive a
     // version change is the other kind of address - the hand-measured byte
     // offsets into functions - so those are hints now and VersionCheck locates
     // each site by what it CALLS. The gate refuses on a MEASUREMENT rather

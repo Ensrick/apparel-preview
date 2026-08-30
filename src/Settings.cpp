@@ -26,6 +26,7 @@ namespace AP {
         enableContainer     = ini.GetBoolValue("General", "bEnableContainerMenu", enableContainer);
         enableBarter        = ini.GetBoolValue("General", "bEnableBarterMenu", enableBarter);
         enableInventory     = ini.GetBoolValue("General", "bEnableInventoryMenu", enableInventory);
+        previewOnHover      = ini.GetBoolValue("General", "bPreviewOnHover", previewOnHover);
         suppressHoverModel  = ini.GetBoolValue("General", "bSuppressApparelHoverModel", suppressHoverModel);
         clearModelOnPreview = ini.GetBoolValue("General", "bClearItemModelOnPreview", clearModelOnPreview);
         blockApparelInspect = ini.GetBoolValue("General", "bBlockApparelInspect", blockApparelInspect);
@@ -53,6 +54,9 @@ namespace AP {
         ini.SetBoolValue("General", "bEnableContainerMenu", enableContainer);
         ini.SetBoolValue("General", "bEnableBarterMenu", enableBarter);
         ini.SetBoolValue("General", "bEnableInventoryMenu", enableInventory);
+        ini.SetBoolValue("General", "bPreviewOnHover", previewOnHover,
+                         "; automatically preview the highlighted apparel row, with no key\n"
+                         "; press. One automatic preview at a time");
         ini.SetBoolValue("General", "bSuppressApparelHoverModel", suppressHoverModel);
         ini.SetBoolValue("General", "bClearItemModelOnPreview", clearModelOnPreview);
         ini.SetBoolValue("General", "bBlockApparelInspect", blockApparelInspect);

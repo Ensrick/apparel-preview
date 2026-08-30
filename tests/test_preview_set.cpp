@@ -106,6 +106,17 @@ int main() {
         CHECK(s.Toggle(0x100, kPlain, 0) == PreviewSet::Change::kRejected);
         CHECK(s.Empty());
     }
+    {  // hover mode replaces the whole preview and repeated observations are inert
+        PreviewSet s;
+        CHECK(s.SetOnly(0x100, kPlain, kHead));
+        CHECK(!s.SetOnly(0x100, kPlain, kHead));
+        CHECK(s.SetOnly(0x200, kEnchanted, kBody));
+        CHECK(s.Size() == 1);
+        CHECK(!s.Contains(0x100));
+        CHECK(s.ContainsExact(0x200, kEnchanted));
+        CHECK(!s.SetOnly(0x300, kPlain, 0));
+        CHECK(s.Contains(0x200));
+    }
 
     if (g_failures == 0) {
         std::printf("PreviewSetTests: all passed\n");

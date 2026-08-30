@@ -1,11 +1,25 @@
 cmake_minimum_required(VERSION 3.21)
 
 # "Apparel Preview" - preview armor on the player in Container/Barter menus
-# without equipping. One CommonLibSSE-NG DLL for SE 1.5.97 + AE 1.6.1130+
-# (AE offsets verified against the 1.6.1170 binary).
-project(ApparelPreview VERSION 0.4.3 LANGUAGES CXX)
+# without equipping. This fork keeps the upstream multi-runtime design and
+# adds a statically verified Skyrim 1.7.104 path.
+project(ApparelPreview VERSION 1.1.2 LANGUAGES CXX)
 
-find_package(CommonLibSSE CONFIG REQUIRED)
+if(MSVC)
+    # Do not publish a developer's local checkout path through __FILE__ or
+    # std::source_location, and make the PE link deterministic.
+    add_compile_options("/experimental:deterministic" "/pathmap:${CMAKE_SOURCE_DIR}=.")
+    add_link_options("/Brepro")
+endif()
+
+# Upstream's registry pin resolves CommonLibSSE 3.6.0 (2022). That build only
+# understands Address Library formats 1/2; Skyrim 1.7.99+ uses format 5. Keep
+# the exact compatible CommonLib source revision visible and auditable instead
+# of depending on a mutable registry entry.
+set(BUILD_TESTS OFF CACHE BOOL "Do not build CommonLib's tests" FORCE)
+set(SKSE_SUPPORT_XBYAK ON CACHE BOOL "Enable CommonLib trampoline support" FORCE)
+add_subdirectory(extern/CommonLibSSE-NG)
+include(extern/CommonLibSSE-NG/cmake/CommonLibSSE.cmake)
 # jsoncpp's exported config predates CMake 3.5's policy floor.
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 find_package(jsoncpp CONFIG REQUIRED)  # DIII_API.h passes Json::Value across the API
@@ -58,7 +72,9 @@ target_compile_features(PreviewSetTests PRIVATE cxx_std_23)
 target_include_directories(PreviewSetTests PRIVATE src)
 
 if(NOT DEFINED OUTPUT_FOLDER)
-    set(OUTPUT_FOLDER "C:/Games/Nolvus/Instances/Nolvus Awakening/MODS/mods/Apparel Preview")
+    # Never deploy into a game or third-party mod-manager instance as a build
+    # side effect. Promotion into MO2 is a separate, reversible operation.
+    set(OUTPUT_FOLDER "${CMAKE_BINARY_DIR}/stage")
 endif()
 set(DLL_FOLDER "${OUTPUT_FOLDER}/SKSE/Plugins")
 message(STATUS "ApparelPreview deploy folder: ${DLL_FOLDER}")

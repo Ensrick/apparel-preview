@@ -37,6 +37,7 @@ namespace AP {
         // button - starve Flash of it so previewing does not also trigger
         // whatever the UI bound to the same physical button.
         static bool ShouldEatScaleformKey(RE::UIMessage& a_message);
+        static void ObserveSelected(RE::InventoryEntryData* a_entry);
 
         static inline REL::Relocation<decltype(Thunk)>                   func_;
         static inline REL::Relocation<decltype(CanProcessGate)>          origCanProcess_;
@@ -44,6 +45,7 @@ namespace AP {
         static inline REL::Relocation<decltype(BarterProcessMessage)>    origBarterPM_;
         static inline REL::Relocation<decltype(InventoryProcessMessage)> origInventoryPM_;
         static inline std::atomic<RE::InventoryEntryData*>               hovered_{ nullptr };
+        static inline std::atomic<std::uint64_t>                          observedKey_{ 0 };
     };
 
 }  // namespace AP

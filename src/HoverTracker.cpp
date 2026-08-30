@@ -26,19 +26,22 @@ namespace AP {
         // stream is byte-identical to SE 51019 (SE +0x114 / AE +0x22C) (verified vs the AE binary).
         const auto callOffset = VersionCheck::HoverTrackerCallOffset();
         if (callOffset == 0) {
-            spdlog::error("HoverTracker: no hover call site on this runtime - hook NOT "
-                          "installed; hovering will not start a preview.");
-            return;
+            spdlog::error("HoverTracker: item-card call was not locatable; using the live "
+                          "menu-selection fallback.");
+        } else {
+            const REL::Relocation<std::uintptr_t> site{ REL::RelocationID(51019, 51897),
+                                                        callOffset };
+            if (*reinterpret_cast<std::uint8_t*>(site.address()) != 0xE8) {
+                spdlog::error("HoverTracker: item-card site is {:02X}, not E8; using the "
+                              "live menu-selection fallback.",
+                              *reinterpret_cast<std::uint8_t*>(site.address()));
+            } else {
+                auto& trampoline = SKSE::GetTrampoline();
+                func_ = trampoline.write_call<5>(site.address(), Thunk);
+                spdlog::info("HoverTracker: item-card hook installed at 51019 "
+                             "(SE +0x114 / AE +0x22C).");
+            }
         }
-        const REL::Relocation<std::uintptr_t> site{ REL::RelocationID(51019, 51897), callOffset };
-        if (*reinterpret_cast<std::uint8_t*>(site.address()) != 0xE8) {
-            spdlog::error("HoverTracker: expected E8 at 51019 (SE +0x114 / AE +0x22C), found {:02X} - hook NOT installed.",
-                          *reinterpret_cast<std::uint8_t*>(site.address()));
-            return;
-        }
-        auto& trampoline = SKSE::GetTrampoline();
-        func_ = trampoline.write_call<5>(site.address(), Thunk);
-        spdlog::info("HoverTracker: hover hook installed at 51019 (SE +0x114 / AE +0x22C).");
 
         REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_Inventory3DManager[0] };
         origCanProcess_ = vtbl.write_vfunc(0x1, CanProcessGate);
@@ -49,7 +52,7 @@ namespace AP {
         origBarterPM_ = bartVtbl.write_vfunc(0x4, BarterProcessMessage);
         REL::Relocation<std::uintptr_t> invVtbl{ RE::VTABLE_InventoryMenu[0] };
         origInventoryPM_ = invVtbl.write_vfunc(0x4, InventoryProcessMessage);
-        spdlog::info("HoverTracker: inspect gates installed (I3DM CanProcess + menu ProcessMessage).");
+        spdlog::info("HoverTracker: inspect gates and live menu-selection fallback installed.");
     }
 
     bool HoverTracker::CanProcessGate(RE::Inventory3DManager* a_this, RE::InputEvent* a_event) {
@@ -57,7 +60,7 @@ namespace AP {
             const auto* ue = RE::UserEvents::GetSingleton();
             if (ue && a_event->QUserEvent() == ue->itemZoom) {
                 auto* entry = hovered_.load();
-                auto* obj   = entry ? entry->GetObject() : nullptr;
+                auto* obj   = entry ? entry->object : nullptr;
                 const bool eat = obj && obj->As<RE::TESObjectARMO>() != nullptr;
                 spdlog::debug("I3DM CanProcess(itemZoom): apparel={} -> {}", eat,
                               eat ? "declined" : "passed");
@@ -82,7 +85,7 @@ namespace AP {
             return false;
         }
         auto* entry = hovered_.load();
-        auto* obj   = entry ? entry->GetObject() : nullptr;
+        auto* obj   = entry ? entry->object : nullptr;
         const bool eat = obj && obj->As<RE::TESObjectARMO>() != nullptr;
         spdlog::debug("menu ProcessMessage(itemZoom userEvent): apparel={} -> {}", eat,
                       eat ? "eaten" : "passed");
@@ -128,7 +131,7 @@ namespace AP {
         // window fell through to Flash. Non-apparel hovers keep vanilla
         // item zoom.
         auto* entry = hovered_.load();
-        auto* obj   = entry ? entry->GetObject() : nullptr;
+        auto* obj   = entry ? entry->object : nullptr;
         const bool eat = !entry || (obj && obj->As<RE::TESObjectARMO>() != nullptr);
         if (eat && ev->type == ET::kKeyDown) {
             spdlog::debug("scaleform key {} eaten ({}; {} - preview button)", code,
@@ -143,7 +146,11 @@ namespace AP {
         if (ShouldEatZoomMessage(a_message) || ShouldEatScaleformKey(a_message)) {
             return RE::UI_MESSAGE_RESULTS::kHandled;
         }
-        return origContainerPM_(a_this, a_message);
+        const auto result = origContainerPM_(a_this, a_message);
+        auto* item = a_this->GetRuntimeData().itemList ?
+                         a_this->GetRuntimeData().itemList->GetSelectedItem() : nullptr;
+        ObserveSelected(item ? item->data.objDesc : nullptr);
+        return result;
     }
 
     RE::UI_MESSAGE_RESULTS HoverTracker::BarterProcessMessage(RE::BarterMenu* a_this,
@@ -151,7 +158,11 @@ namespace AP {
         if (ShouldEatZoomMessage(a_message) || ShouldEatScaleformKey(a_message)) {
             return RE::UI_MESSAGE_RESULTS::kHandled;
         }
-        return origBarterPM_(a_this, a_message);
+        const auto result = origBarterPM_(a_this, a_message);
+        auto* item = a_this->GetRuntimeData().itemList ?
+                         a_this->GetRuntimeData().itemList->GetSelectedItem() : nullptr;
+        ObserveSelected(item ? item->data.objDesc : nullptr);
+        return result;
     }
 
     RE::UI_MESSAGE_RESULTS HoverTracker::InventoryProcessMessage(RE::InventoryMenu* a_this,
@@ -159,15 +170,41 @@ namespace AP {
         if (ShouldEatZoomMessage(a_message) || ShouldEatScaleformKey(a_message)) {
             return RE::UI_MESSAGE_RESULTS::kHandled;
         }
-        return origInventoryPM_(a_this, a_message);
+        const auto result = origInventoryPM_(a_this, a_message);
+        auto* item = a_this->GetRuntimeData().itemList ?
+                         a_this->GetRuntimeData().itemList->GetSelectedItem() : nullptr;
+        ObserveSelected(item ? item->data.objDesc : nullptr);
+        return result;
     }
 
     RE::InventoryEntryData* HoverTracker::GetHovered() { return hovered_.load(); }
-    void                    HoverTracker::ClearHovered() { hovered_ = nullptr; }
+    void HoverTracker::ClearHovered() {
+        hovered_ = nullptr;
+        observedKey_ = 0;
+    }
+
+    void HoverTracker::ObserveSelected(RE::InventoryEntryData* a_entry) {
+        if (!a_entry || !MenuWatcher::IsArmed()) {
+            return;
+        }
+        hovered_ = a_entry;
+        auto*       obj     = a_entry->object;
+        const auto  variant = PreviewSession::VariantKey(a_entry);
+        const auto  formID  = obj ? obj->GetFormID() : 0;
+        const auto  key     = (static_cast<std::uint64_t>(formID) << 32) | variant;
+        const auto& cfg     = Settings::GetSingleton();
+        if (cfg.previewOnHover && observedKey_.exchange(key) != key) {
+            PreviewSession::GetSingleton().PreviewOnly(
+                obj ? obj->As<RE::TESObjectARMO>() : nullptr, variant);
+        }
+        if (cfg.showPreviewButton) {
+            SKSE::GetTaskInterface()->AddUITask([]() { NavButton::Refresh(); });
+        }
+    }
 
     std::int64_t HoverTracker::Thunk(RE::InventoryEntryData* a_entry) {
         if (a_entry && MenuWatcher::IsArmed()) {
-            hovered_ = a_entry;
+            ObserveSelected(a_entry);
             // Hover-model suppression: the Flash side calls UpdateItem3D (loads
             // the card model) BEFORE RequestItemCardInfo (this thunk), so
             // clearing here removes the floating model for apparel without
@@ -175,7 +212,7 @@ namespace AP {
             // always-suppress, and re-hovering a row that is currently
             // previewed (the on-body preview replaces the card model, so
             // scrolling away and back must not bring it back).
-            if (auto* obj = a_entry->GetObject(); obj && obj->As<RE::TESObjectARMO>()) {
+            if (auto* obj = a_entry->object; obj && obj->As<RE::TESObjectARMO>()) {
                 const auto& cfg = Settings::GetSingleton();
                 const bool hidePreviewed =
                     cfg.clearModelOnPreview &&
@@ -183,7 +220,7 @@ namespace AP {
                         obj->GetFormID(), PreviewSession::VariantKey(a_entry));
                 if (cfg.suppressHoverModel || hidePreviewed) {
                     if (auto* i3d = RE::Inventory3DManager::GetSingleton()) {
-                        i3d->Clear3D();
+                        i3d->UnloadInventoryItem();
                         spdlog::debug("item3d cleared for '{}'{}", a_entry->GetDisplayName(),
                                       hidePreviewed ? " (previewed)" : "");
                     }
@@ -200,7 +237,7 @@ namespace AP {
             } else if (ui && ui->IsMenuOpen(RE::InventoryMenu::MENU_NAME)) {
                 menu = "Inventory";
             }
-            const auto* obj  = a_entry->GetObject();
+            const auto* obj  = a_entry->object;
             spdlog::debug("hover[{}] {:08X} '{}' armo={} variant={:08X} entry={} thread={}", menu,
                           obj ? obj->GetFormID() : 0, a_entry->GetDisplayName(),
                           obj && obj->As<RE::TESObjectARMO>() != nullptr,
@@ -210,9 +247,6 @@ namespace AP {
             // Refresh the native "Preview" nav-panel prompt for this selection
             // (adds it for previewable apparel, removes it otherwise). Deferred
             // to a UI task so it lands after SkyUI rebuilds the bottom bar.
-            if (Settings::GetSingleton().showPreviewButton) {
-                SKSE::GetTaskInterface()->AddUITask([]() { NavButton::Refresh(); });
-            }
         }
         return func_(a_entry);
     }

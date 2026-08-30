@@ -14,6 +14,7 @@ namespace AP {
         bool enableContainer{ true };
         bool enableBarter{ true };
         bool enableInventory{ true };  // player inventory (InventoryMenu)
+        bool previewOnHover{ false };  // preview one selected apparel row automatically
         bool sceneKick{ true };            // paused-menu render kick
         bool allowShields{ true };         // shields flagged for testing (spec §7)
         bool notifyUnfitPreview{ true };   // notification when a piece has no armature
