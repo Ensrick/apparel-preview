@@ -81,6 +81,10 @@ namespace AP {
             Tip("Show previews while trading with a merchant.");
             dirty |= FUCK::Checkbox("Inventory (your own items)", &cfg.enableInventory);
             Tip("Show previews in your own inventory.");
+            dirty |= FUCK::Checkbox("Preview highlighted apparel automatically",
+                                    &cfg.previewOnHover);
+            Tip("Preview one apparel item at a time as you move the highlight. "
+                "No key press needed.");
 
             FUCK::SeparatorText("Options");
             dirty |= FUCK::Checkbox("Allow shield preview", &cfg.allowShields);

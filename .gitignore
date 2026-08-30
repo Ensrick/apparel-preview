@@ -6,5 +6,9 @@ compile_commands.json
 tools/build.log
 release/
 
-# Internal development notes; kept local, not published to the public repo.
+# Internal development notes stay local; explicitly reviewed audit records may
+# be published below.
 docs/
+!docs/
+docs/*
+!docs/RUNTIME-1.7.104.md

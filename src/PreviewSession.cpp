@@ -4,6 +4,8 @@
 #include "ListMarker.h"
 #include "Settings.h"
 
+#include "RE/S/SendHUDMessage.h"
+
 namespace AP {
 
     PreviewSession& PreviewSession::GetSingleton() {
@@ -78,13 +80,13 @@ namespace AP {
                          a_armor->GetName(), a_armor->GetFormID(),
                          race ? race->GetName() : "?");
             if (Settings::GetSingleton().notifyUnfitPreview) {
-                RE::DebugNotification("Cannot preview: this piece does not fit your body.",
-                                      "UIMenuCancel");
+                RE::SendHUDMessage::ShowHUDMessage(
+                    "Cannot preview: this piece does not fit your body.", "UIMenuCancel");
             }
             return;
         }
         using Slot = RE::BGSBipedObjectForm::BipedObjectSlot;
-        const auto slotMask = static_cast<std::uint32_t>(a_armor->GetSlotMask());
+        const auto slotMask = a_armor->GetSlotMask().underlying();
         if (!Settings::GetSingleton().allowShields &&
             (slotMask & static_cast<std::uint32_t>(Slot::kShield)) != 0) {
             spdlog::debug("Toggle: '{}' is a shield and shield preview is disabled.", a_armor->GetName());
@@ -96,6 +98,42 @@ namespace AP {
         const std::string name    = a_armor->GetName();
         SKSE::GetTaskInterface()->AddTask([this, formID, variant, mask, name] {
             ToggleImpl(formID, variant, mask, name);
+        });
+    }
+
+    void PreviewSession::PreviewOnly(RE::TESObjectARMO* a_armor, std::uint32_t a_variantKey) {
+        if (!a_armor) {
+            Clear();
+            return;
+        }
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* race   = player ? player->GetRace() : nullptr;
+        if (!race || !a_armor->GetArmorAddon(race)) {
+            spdlog::info("mouseover preview declined: '{}' ({:08X}) has no armor addon for "
+                         "race '{}'. Does not fit this body.",
+                         a_armor->GetName(), a_armor->GetFormID(),
+                         race ? race->GetName() : "?");
+            Clear();
+            return;
+        }
+        using Slot = RE::BGSBipedObjectForm::BipedObjectSlot;
+        const auto mask = a_armor->GetSlotMask().underlying();
+        if (mask == 0) {
+            spdlog::info("mouseover preview declined: '{}' has no biped slots.",
+                         a_armor->GetName());
+            Clear();
+            return;
+        }
+        if (!Settings::GetSingleton().allowShields &&
+            (mask & static_cast<std::uint32_t>(Slot::kShield)) != 0) {
+            Clear();
+            return;
+        }
+        const auto        formID  = a_armor->GetFormID();
+        const auto        variant = a_variantKey;
+        const std::string name    = a_armor->GetName();
+        SKSE::GetTaskInterface()->AddTask([this, formID, variant, mask, name] {
+            PreviewOnlyImpl(formID, variant, mask, name);
         });
     }
 
@@ -171,8 +209,7 @@ namespace AP {
                     continue;
                 }
                 if (const auto* armo = entry->object->As<RE::TESObjectARMO>()) {
-                    wornHead |= static_cast<std::uint32_t>(armo->GetSlotMask()) &
-                                kHT2HeadSlots;
+                    wornHead |= armo->GetSlotMask().underlying() & kHT2HeadSlots;
                 }
             }
             return (a_candidateMask & wornHead) != 0;
@@ -206,8 +243,8 @@ namespace AP {
                 spdlog::info("preview rejected: '{}' ({:08X}, mask={:08X}) targets a head "
                              "slot hidden by Helmet Toggle (HT_HelmetState > 0).",
                              a_name, a_formID, a_mask);
-                RE::DebugNotification("Cannot preview: headwear is hidden by Helmet Toggle.",
-                                      "UIMenuCancel");
+                RE::SendHUDMessage::ShowHUDMessage(
+                    "Cannot preview: headwear is hidden by Helmet Toggle.", "UIMenuCancel");
             }
             return;
         }
@@ -224,15 +261,50 @@ namespace AP {
         if (cfg.clearModelOnPreview) {
             if (auto* i3d = RE::Inventory3DManager::GetSingleton()) {
                 if (change == PreviewSet::Change::kAdded) {
-                    i3d->Clear3D();
+                    i3d->UnloadInventoryItem();
                 } else if (auto* entry = HoverTracker::GetHovered();
                            entry && !cfg.suppressHoverModel) {
-                    auto* obj = entry->GetObject();
+                    auto* obj = entry->object;
                     if (obj && obj->GetFormID() == a_formID &&
                         VariantKey(entry) == a_variantKey) {
-                        i3d->UpdateItem3D(entry);
+                        i3d->LoadInventoryItem(entry);
                     }
                 }
+            }
+        }
+    }
+
+    void PreviewSession::PreviewOnlyImpl(RE::FormID a_formID, std::uint32_t a_variantKey,
+                                         std::uint32_t a_mask, const std::string& a_name) {
+        const bool wornByPlayer = IsFormWornByPlayer(a_formID);
+        const bool headHidden   = HiddenHeadgearConflict(a_mask);
+        bool       changed      = false;
+        {
+            std::scoped_lock l(lock_);
+            if (wornByPlayer || headHidden) {
+                changed = !set_.Empty();
+                set_.Clear();
+            } else {
+                changed = set_.SetOnly(a_formID, a_variantKey, a_mask);
+            }
+        }
+        if (wornByPlayer || headHidden) {
+            spdlog::info("mouseover preview rejected: '{}' ({:08X}) {}.", a_name, a_formID,
+                         wornByPlayer ? "is currently worn" :
+                                        "targets a head slot hidden by Helmet Toggle");
+        } else if (changed) {
+            spdlog::info("preview HOVER '{}' ({:08X} variant={:08X}, mask={:08X})",
+                         a_name, a_formID, a_variantKey, a_mask);
+        }
+        if (!changed) {
+            return;
+        }
+        const auto& cfg = Settings::GetSingleton();
+        REAug::RefreshPlayer(cfg.sceneKick);
+        ListMarker::Apply();
+        if (cfg.clearModelOnPreview) {
+            if (auto* i3d = RE::Inventory3DManager::GetSingleton()) {
+                i3d->UnloadInventoryItem();
             }
         }
     }

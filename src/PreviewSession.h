@@ -15,6 +15,7 @@ namespace AP {
         static PreviewSession& GetSingleton();
 
         void Toggle(RE::TESObjectARMO* a_armor, std::uint32_t a_variantKey);  // add/remove/swap + refresh
+        void PreviewOnly(RE::TESObjectARMO* a_armor, std::uint32_t a_variantKey);  // hover: replace all
         void Clear();                                // revert to real worn look + refresh
         void OnPlayerAcquired(RE::FormID a_formID);  // container-changed path
         void OnPlayerEquipped(RE::FormID a_formID);  // equip-event path (inventory menu)
@@ -37,6 +38,8 @@ namespace AP {
     private:
         void ToggleImpl(RE::FormID a_formID, std::uint32_t a_variantKey, std::uint32_t a_mask,
                         const std::string& a_name);
+        void PreviewOnlyImpl(RE::FormID a_formID, std::uint32_t a_variantKey,
+                             std::uint32_t a_mask, const std::string& a_name);
         void RemoveFormAndRefresh(RE::FormID a_formID, const char* a_reason);
 
         mutable std::mutex lock_;

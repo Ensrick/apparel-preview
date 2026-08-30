@@ -2,6 +2,8 @@
 
 #include "VersionCheck.h"
 
+#include "REL/Offset2ID.h"
+
 #include <unordered_set>
 
 // WHY THIS FILE EXISTS
@@ -14,9 +16,9 @@
 // one binary, and "verified on one build" became "refuse every other build".
 //
 // The ids were never the problem. Checked offline against every shipped
-// Address Library database (Tools/re/allmods_callsites.py and Menu Studio's
-// midversion_ids.py), every id used here resolves on every AE build from
-// 1.6.317 up. What does not survive a version change is the other kind of
+// Address Library database, every id used here resolves on every audited AE
+// build from 1.6.317 through 1.7.104. What does not survive a version change
+// is the other kind of
 // address: the hand-measured BYTE OFFSET INSIDE a function - 24725+0x1EF and
 // friends. Nothing re-points those.
 //
@@ -96,13 +98,13 @@ namespace {
     std::ptrdiff_t HoverHint() { return REL::Relocate(std::ptrdiff_t{ 0x114 }, std::ptrdiff_t{ 0x22C }); }
 
     // ---- database ----------------------------------------------------------
-    // Built from IDDatabase::Offset2ID because that is the only PUBLIC route to
+    // Built from REL::Offset2ID because that is the only PUBLIC route to
     // the id table. It copies and sorts the whole database (~380k entries) and
     // we throw the sort away, which is wasteful but happens once at startup.
     const std::unordered_set<std::uint64_t>& IdSet() {
         static const std::unordered_set<std::uint64_t> set = [] {
             std::unordered_set<std::uint64_t> out;
-            const REL::IDDatabase::Offset2ID  db{};
+            const REL::Offset2ID              db{};
             out.reserve(db.size());
             for (const auto& entry : db) {
                 out.insert(entry.id);
@@ -149,12 +151,17 @@ namespace {
         const char*    how{ "absent" };
     };
 
-    // TRUE on the two runtimes whose call-site offsets were measured by hand
+    // TRUE only on runtimes whose call-site offsets were measured against the
+    // real executable. Do not turn a version range into evidence: accepting an
+    // arbitrary E8 at a stale hint is unsafe when another plugin already
+    // patched the original target.
     // against the real binary. On those the hint is KNOWN correct, which is
     // what lets LocateCall fall back to it - see the chaining case there.
     bool HintIsHandMeasured() {
         const auto v = REL::Module::get().version();
-        return v == REL::Version(1, 5, 97, 0) || v >= REL::Version(1, 6, 1130, 0);
+        return v == REL::Version(1, 5, 97, 0) ||
+               v == REL::Version(1, 6, 1170, 0) ||
+               v == REL::Version(1, 7, 104, 0);
     }
 
     // Find the call to a_callee inside the function at a_start.

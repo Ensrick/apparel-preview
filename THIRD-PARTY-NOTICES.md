@@ -8,6 +8,7 @@ Apparel Preview is licensed GPL-3.0 (see [LICENSE](LICENSE)). It builds on the f
 |---|---|---|
 | `DIII_API.h` | [JerryYOJ/Dynamic-Inventory-Icon-Injector-SKSE](https://github.com/JerryYOJ/Dynamic-Inventory-Icon-Injector-SKSE), `api/DIII_API.h` | GPL-3.0 |
 | `FUCK_API.h` | [FLICK](https://www.nexusmods.com/skyrimspecialedition/mods/181603) by Fuzzles | GPL-3.0 (project license; the header itself carries no separate notice) |
+| `extern/CommonLibSSE-NG` | [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), v6.7.1 / `70c1acd5261210982bd52f6d4468a082fe04d798` | GPL-3.0-or-later |
 
 Both headers declare a C-ABI that binds at runtime: `DIII_API.h` through Dynamic Inventory Icon Injector's plugin API, and `FUCK_API.h` against `FUCK.dll` via `GetModuleHandle`/`RequestFUCK`. No third-party object code is linked into this plugin. `FUCK_API.h` references [Dear ImGui](https://github.com/ocornut/imgui) types (MIT), pulled in as a build dependency below.
 

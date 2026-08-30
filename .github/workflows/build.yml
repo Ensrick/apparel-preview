@@ -1,0 +1,57 @@
+name: build
+
+on:
+  push:
+    branches:
+      - main
+      - "ensrick/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Check out pinned vcpkg tool
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          ref: fab1c6dc7a944372a90a1e19ab5e8e32cd658fc2
+          path: .vcpkg
+
+      - name: Bootstrap vcpkg
+        shell: pwsh
+        run: .\.vcpkg\bootstrap-vcpkg.bat -disableMetrics
+
+      - name: Build and run unit tests
+        shell: pwsh
+        env:
+          APPAREL_VCPKG_ROOT: ${{ github.workspace }}\.vcpkg
+          CMAKE_BUILD_PARALLEL_LEVEL: "3"
+          VCPKG_MAX_CONCURRENCY: "3"
+        run: |
+          .\tools\build.bat
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content .\tools\build.log
+            exit $LASTEXITCODE
+          }
+          Get-Content .\tools\build.log -Tail 80
+
+      - name: Upload staged DLL and audit record
+        uses: actions/upload-artifact@v4
+        with:
+          name: apparel-preview-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            build/release/stage/SKSE/Plugins/ApparelPreview.dll
+            LICENSE
+            docs/RUNTIME-1.7.104.md

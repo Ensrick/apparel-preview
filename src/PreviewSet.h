@@ -37,6 +37,24 @@ namespace AP {
             return Change::kAdded;
         }
 
+        // Automatic hover mode intentionally previews exactly one row. Return
+        // true only when the visible set changed, so repeated UI messages for
+        // the same selection do not kick the player's skinning pass again.
+        bool SetOnly(std::uint32_t a_formID, std::uint32_t a_variantKey,
+                     std::uint32_t a_slotMask) {
+            if (a_slotMask == 0) {
+                return false;
+            }
+            if (entries_.size() == 1 && entries_.front().formID == a_formID &&
+                entries_.front().variantKey == a_variantKey &&
+                entries_.front().slotMask == a_slotMask) {
+                return false;
+            }
+            entries_.clear();
+            entries_.push_back({ a_formID, a_variantKey, a_slotMask });
+            return true;
+        }
+
         bool RemoveExact(std::uint32_t a_formID, std::uint32_t a_variantKey) {
             return std::erase_if(entries_, [&](const Entry& e) {
                        return e.formID == a_formID && e.variantKey == a_variantKey;

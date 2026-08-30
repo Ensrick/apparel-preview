@@ -2,7 +2,7 @@
 
 Preview armor, clothing and jewelry on your own character while looting, shopping or browsing your inventory, without equipping anything. Hover an apparel item in the container, barter or inventory menu, press the Item Zoom key (C by default, controller works too), and the piece appears on you; press again and it is gone. Close the menu and your normal look is back.
 
-SKSE plugin for Skyrim Special Edition **1.5.97** and Anniversary Edition **1.6.1130+**. One build covers both.
+SKSE plugin for Skyrim Special Edition **1.5.97** and Anniversary Edition **1.6.317+**. The Ensrick fork additionally verifies Skyrim **1.7.104** and Address Library format 5 from source.
 
 ## Features
 
@@ -17,7 +17,7 @@ SKSE plugin for Skyrim Special Edition **1.5.97** and Anniversary Edition **1.6.
 
 ## Requirements
 
-- Skyrim SE **1.5.97** or AE **1.6.1130+**. VR and older runtimes are refused.
+- Skyrim SE **1.5.97** or AE **1.6.317+**. Skyrim 1.7.104 is statically verified by this fork. VR and older runtimes are refused.
 - [SKSE64](https://skse.silverlock.org/) for your runtime
 - [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444) (the SE or AE database to match)
 - [Show Player In Inventory](https://www.nexusmods.com/skyrimspecialedition/mods/178689) or [Show Player In Menus](https://www.nexusmods.com/skyrimspecialedition/mods/81291), so you can see yourself while the menu is open
@@ -65,7 +65,7 @@ The mod wraps the engine's own worn-armor skinning pass for the player and injec
 
 ## Building
 
-CMake + vcpkg (`commonlibsse-ng`, `xbyak`, `simpleini`, `jsoncpp`, `imgui`). Run `tools/build.bat` from PowerShell; it configures, builds, runs the unit tests and deploys. The release FOMOD installer is assembled by `tools/make_fomod.sh` (metadata and installer logic live in `fomod/`).
+CMake + vcpkg. CommonLibSSE-NG v6.7.1 is pinned as a source submodule because upstream's 2022 vcpkg registry pin cannot read the Address Library v5 database used by Skyrim 1.7.99+. Run `tools/build.bat`; it locates Visual Studio Build Tools without opening an IDE, caps build concurrency at three by default, builds, runs the unit tests, strips the local checkout path from compiled source locations, and stages files under the build directory. Promotion into a mod manager is deliberately separate. The release FOMOD installer is assembled by `tools/make_fomod.sh`.
 
 ## License
 
